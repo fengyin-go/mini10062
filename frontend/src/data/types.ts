@@ -1,11 +1,19 @@
 /** 工作台的记录、分页结果与操作回执。 */
 
+export type TraceStep = {
+  action: string
+  from: string
+  to: string
+}
+
 export type EntryRow = {
   id: number
   status: string
   pending: boolean
   abnormal: boolean
-  [field: string]: string | number | boolean
+  _version?: number
+  _trace?: TraceStep[]
+  [field: string]: string | number | boolean | TraceStep[] | undefined
 }
 
 export type ModuleMeta = {
@@ -17,7 +25,6 @@ export type ModuleMeta = {
   statuses: string[]
   actions: string[]
   actionTargets: Record<string, string>
-  hold?: { action: string; source: string; match_field: string; source_status: string; message: string } | null
   metrics: string[]
 }
 
@@ -31,6 +38,7 @@ export type PageResult = {
 export type ActionResult = {
   ok: boolean
   message: string
+  entry?: EntryRow | null
 }
 
 export type OverviewResult = {

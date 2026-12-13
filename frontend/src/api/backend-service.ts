@@ -23,13 +23,38 @@ export async function listEntries(
   }
 }
 
+/** 生成一次性请求号：同一请求号重投时后端返回原回执，不会重复写入。 */
+function newRequestKey(key: string, scope: string): string {
+  return `${key}-${scope}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
 export async function createEntry(
   key: string,
   values: Record<string, string>,
+  requestKey?: string,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}`, {
     method: 'POST',
-    body: JSON.stringify({ values }),
+    body: JSON.stringify({ values, request_key: requestKey ?? newRequestKey(key, 'create') }),
+  })
+  return await response.json()
+}
+
+/** 补录尚未填写的业务字段；状态仍由动作接口流转。 */
+export async function updateEntry(
+  key: string,
+  id: number,
+  values: Record<string, string>,
+  expectedVersion?: number,
+  requestKey?: string,
+): Promise<ActionResult> {
+  const response = await request(`/api/${key}/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      values,
+      request_key: requestKey ?? newRequestKey(key, `${id}-update`),
+      expected_version: expectedVersion ?? null,
+    }),
   })
   return await response.json()
 }
@@ -38,10 +63,16 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  expectedVersion?: number,
+  requestKey?: string,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({
+      action,
+      request_key: requestKey ?? newRequestKey(key, `${id}-${action}`),
+      expected_version: expectedVersion ?? null,
+    }),
   })
   return await response.json()
 }
@@ -66,5 +97,11 @@ export async function downloadEntries(
 export async function loadOverview(): Promise<OverviewResult> {
   const response = await request('/api/overview')
   if (!response.ok) throw new Error('运营概览读取失败')
+  return await response.json()
+}
+
+export async function loadSnapshot(key: string): Promise<Record<string, unknown>> {
+  const response = await request(`/api/${key}/snapshot`)
+  if (!response.ok) throw new Error('业务快照读取失败')
   return await response.json()
 }

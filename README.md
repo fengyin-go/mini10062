@@ -10,18 +10,54 @@
 ```text
 .
 ├── frontend/                 React + Vite + TypeScript 前端
-│   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/views/WorkbenchView.tsx   全部模块共享工作台
+│   ├── src/data/modules.ts           20个业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
-│   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/resource.py  通用查询/导出/登记/动作/快照接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
-│   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/services/base.py     状态机、幂等回执与并发版本骨架
+│   ├── app/services/rules.py    跨模块业务查询与取值口径
+│   ├── app/store.py          SQLite 台账、跨模块写事务与请求回执
+│   └── tests/test_flows.py   业务链路断言
 ├── .gitignore
 └── docker-compose.yml
 ```
+
+## 业务主线
+
+一条展位从图纸到撤展要穿过下面这些真实的数据流，每一步都会改写别的模块：
+
+1. **展位分配**要求展会已确认或已进入搭建期，且承接搭建商处于已准入状态。
+2. **图纸提交会审**会自动开出一张会审单；会审通过才把图纸置为已通过，
+   并把同展位其它已通过版本退回，避免两个版本同时生效。
+3. **核验进场**要同时满足：图纸已通过、搭建商已准入、施工人员持有该展会已发放证件、
+   展位没有未复检的需整改安全检查、同一施工人员没有重复在场。
+4. **安全检查要求整改**会给展位打上停工标记，并把在施工的节点一并打成滞后；复检后解除。
+5. **变更单确认执行**按影响范围回写下游：电路把已验收布线打回待施工，图纸把已通过版本
+   和会审单打回待会审，展品把已入场展品打回已报备，结构把施工中节点打回未开始，
+   并把回写条数写进变更单。
+6. **展品入场**依赖该展位已有已到货或已签收的物流单；**展品撤出**依赖撤展单已经启动。
+7. **施工节点**按前置节点构成有向无环图，前置未完成不能开工；实际完成日晚于计划完成日
+   时必须有已批准的加班单。
+8. **验收单**按验收项目分别核对：电路要布线单全部验收，消防要安全检查全部复检，
+   结构要节点全部完成，展品要没有未报备展品。
+9. **撤展核验**要求展品全部撤出、施工人员全部离场、没有未复验的整改项；
+   **押金核算**再按未复验验收单、未复检安全检查和异常物流单算出扣款金额与扣款依据。
+10. **通知发布**按发布范围实算送达人数，没有收件人时拒绝发布。
+
+## 接口约定
+
+- 列表：`GET /api/{module}`，返回 `{ items, total, page, size }`。
+- 业务快照：`GET /api/{module}/snapshot`，返回状态分布与本模块特有的核对口径。
+- 登记：`POST /api/{module}`；动作：`POST /api/{module}/{id}/actions`，
+  统一返回 `{ ok, message, entry }`。
+- 请求体可带 `request_key`：同一个请求号重投时返回原回执，不会重复写入。
+- 动作请求体可带 `expected_version`：与记录当前版本不一致时拒绝，
+  避免覆盖别人刚提交的结论。
+- 导出：`GET /api/{module}/export`，CSV。
+
 
 ## 启动
 
@@ -73,7 +109,15 @@ npm run dev
 
 ## 约定
 
-- 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
-- 各模块的校验和状态流转位于对应的服务文件中。
-- 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
+- 全部模块共享 `frontend/src/views/WorkbenchView.tsx` 和一套资源路由，不为每个模块复制页面。
+- 各模块的校验、状态机与跨模块裁决位于对应的服务文件中。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+- 跨模块写入必须声明在服务的 `WRITES_TO` 里，和本模块落在同一个写事务中。
+- 记录上的 `_version` 与 `_trace` 供并发校验和操作回溯使用，不参与导出列。
+
+## 测试
+
+```bash
+cd backend && python3 -m unittest discover -s tests -q
+```
+

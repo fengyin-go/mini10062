@@ -224,8 +224,7 @@ h2 {
   }
   .app-main {
     padding: 14px;
-  }
-  .page-head {
+  }  .page-head {
     margin: 16px 0;
   }
   .stat-row {
@@ -250,4 +249,29 @@ h2 {
   .modal {
     max-height: 90dvh;
   }
+}
+
+.snapshot-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0;
+  padding: 8px 12px;
+  border: 1px solid #e3e6ea;
+  border-radius: 6px;
+  background: #f7f9fb;
+  font-size: 13px;
+  color: #4a5560;
+}
+
+.snapshot-item {
+  white-space: nowrap;
+}
+
+.notice-text {
+  color: #1f7a4d;
+}
+
+.error-text {
+  color: #b3261e;
 }
