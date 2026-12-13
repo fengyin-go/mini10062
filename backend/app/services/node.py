@@ -37,6 +37,15 @@ class NodeService(BaseModuleService):
 
     def _validate_create(self, entry: dict[str, Any]) -> None:
         rules.require_date(entry["计划完成日"], "计划完成日")
+        self._validate_predecessors(entry)
+
+    def _validate_update(self, entry: dict[str, Any], fields: tuple[str, ...]) -> None:
+        if "前置节点" in fields:
+            self._validate_predecessors(entry)
+        if "计划完成日" in fields:
+            rules.require_date(entry["计划完成日"], "计划完成日")
+
+    def _validate_predecessors(self, entry: dict[str, Any]) -> None:
         code = entry["节点编号"]
         for predecessor in self._predecessors(entry):
             if predecessor == code:
